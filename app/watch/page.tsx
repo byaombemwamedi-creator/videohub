@@ -1,7 +1,7 @@
 'use client';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ExternalLink, ChevronUp, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ExternalLink, ChevronUp, ChevronDown, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 
 const EMBED: Record<string, (id: string) => string> = {
@@ -36,10 +36,22 @@ function WatchContent() {
 
   const [related, setRelated] = useState<any[]>([]);
   const [loadingRelated, setLoadingRelated] = useState(true);
+  const [playerReady, setPlayerReady] = useState(false);
+  const [playerTimeout, setPlayerTimeout] = useState(false);
   const touchStartY = useRef<number | null>(null);
 
   const embedUrl = embedParam || EMBED[source]?.(id) || '';
   const originalUrl = ORIGINAL[source]?.(id) || '#';
+
+  // Timeout: kama iframe haijafunguka baada ya sekunde 8
+  useEffect(() => {
+    setPlayerReady(false);
+    setPlayerTimeout(false);
+    const timer = setTimeout(() => {
+      if (!playerReady) setPlayerTimeout(true);
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [embedUrl]);
 
   useEffect(() => {
     if (!channel && !title) return;
@@ -86,7 +98,7 @@ function WatchContent() {
     if (touchStartY.current === null) return;
     const endY = e.changedTouches[0].clientY;
     const diff = touchStartY.current - endY;
-    if (Math.abs(diff) > 80) {
+    if (Math.abs(diff) > 100) {
       if (diff > 0) goNext();
       else goPrev();
     }
@@ -113,14 +125,38 @@ function WatchContent() {
       </Link>
 
       <div className="relative">
-        <div className="aspect-video rounded-2xl overflow-hidden glass mb-4">
+        <div className="aspect-video rounded-2xl overflow-hidden glass mb-4 relative">
           <iframe
             src={embedUrl}
             title={title}
             className="w-full h-full"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
+            onLoad={() => setPlayerReady(true)}
           />
+
+          {!playerReady && !playerTimeout && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/80 pointer-events-none">
+              <p className="text-gray-300 text-sm">Inapakia video...</p>
+            </div>
+          )}
+
+          {playerTimeout && !playerReady && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/90 p-4 text-center">
+              <AlertCircle className="w-8 h-8 text-orange-400 mb-2" />
+              <p className="text-sm text-gray-300 mb-3">
+                Video hii inaweza isicheze kwenye app. Jaribu kwenye jukwaa la asili.
+              </p>
+              <a
+                href={originalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-xl bg-indigo-500 text-sm font-medium"
+              >
+                Tazama kwenye {BADGES[source]?.label || source}
+              </a>
+            </div>
+          )}
         </div>
 
         <div className="hidden sm:flex flex-col gap-2 absolute top-2 right-2">
