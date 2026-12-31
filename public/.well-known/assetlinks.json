@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.videohub_two_rouge.twa",
+      "sha256_cert_fingerprints": [
+        "33:01:E3:91:A8:27:7C:18:1B:06:26:20:68:3A:06:73:B0:78:74:55:E5:E1:EB:1A:A2:B5:D3:5F:25:9E:8F:81"
+      ]
+    }
+  }
+]
