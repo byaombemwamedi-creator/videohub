@@ -1,4 +1,4 @@
-import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { FFmpeg, FFFSType } from '@ffmpeg/ffmpeg';
 import { fetchFile, toBlobURL } from '@ffmpeg/util';
 
 let ffmpeg: FFmpeg | null = null;
@@ -34,15 +34,15 @@ export async function editVideo(
   const ff = await getFFmpeg();
   if (onProgress) ff.on('progress', ({ progress }) => onProgress(progress));
 
-  // Tumia WORKERFS badala ya fetchFile (inayosoma faili lote kwenye RAM)
   const inputName = 'input' + (inputFile.name.match(/\.[^.]+$/)?.[0] || '.mp4');
-  const outputName = 'output.mp4';
-
-  // Mount faili kwenye WORKERFS
   const renamed = new File([inputFile], inputName, { type: inputFile.type });
-  await ff.mount('WORKERFS' as any, { files: [renamed] }, '/input');
+
+  // Unda folda na mount
+  await ff.createDir('/input');
+  await ff.mount(FFFSType.WORKERFS, { files: [renamed] }, '/input');
 
   const inputPath = '/input/' + inputName;
+  const outputPath = '/output.mp4';
 
   const args: string[] = ['-i', inputPath];
 
@@ -83,10 +83,10 @@ export async function editVideo(
     args.push('-filter:a', `atempo=${options.speed}`);
   }
 
-  args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '/output/' + outputName);
+  args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', outputPath);
   await ff.exec(args);
 
-  const data = await ff.readFile('/output/' + outputName);
+  const data = await ff.readFile(outputPath);
 
   let buffer: ArrayBuffer;
   if (data instanceof Uint8Array) {
@@ -99,7 +99,8 @@ export async function editVideo(
   const blob = new Blob([buffer], { type: 'video/mp4' });
 
   await ff.unmount('/input').catch(() => {});
-  await ff.deleteFile('/output/' + outputName).catch(() => {});
+  await ff.deleteDir('/input').catch(() => {});
+  await ff.deleteFile(outputPath).catch(() => {});
 
   return blob;
 }
