@@ -82,3 +82,13 @@ export default function CategoryPage() {
     </div>
   );
 }
+
+export function generateStaticParams() {
+  return [
+    { slug: 'elimu' },
+    { slug: 'muziki' },
+    { slug: 'habari' },
+    { slug: 'michezo' },
+    { slug: 'watoto' },
+  ];
+}
