@@ -1,6 +1,6 @@
 'use client';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, ExternalLink, ChevronUp, ChevronDown, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 
@@ -38,8 +38,6 @@ function WatchContent() {
   const [loadingRelated, setLoadingRelated] = useState(true);
   const [playerReady, setPlayerReady] = useState(false);
   const [playerTimeout, setPlayerTimeout] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const touchStartY = useRef<number | null>(null);
 
   const embedUrl = embedParam || EMBED[source]?.(id) || '';
   const originalUrl = ORIGINAL[source]?.(id) || '#';
@@ -52,15 +50,6 @@ function WatchContent() {
     }, 8000);
     return () => clearTimeout(timer);
   }, [embedUrl]);
-
-  useEffect(() => {
-    const onScroll = () => {
-      if (window.scrollY > 120) setIsScrolled(true);
-      else setIsScrolled(false);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   useEffect(() => {
     if (!channel && !title) return;
@@ -100,22 +89,6 @@ function WatchContent() {
     }
   };
 
-  // Swipe hanya kwenye sehemu ya video zinazofanana (si ndani ya iframe)
-  const onTouchStart = (e: React.TouchEvent) => {
-    touchStartY.current = e.touches[0].clientY;
-  };
-
-  const onTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartY.current === null) return;
-    const endY = e.changedTouches[0].clientY;
-    const diff = touchStartY.current - endY;
-    if (Math.abs(diff) > 120) {
-      if (diff > 0) goNext();
-      else goPrev();
-    }
-    touchStartY.current = null;
-  };
-
   if (!id) {
     return (
       <div className="p-10 text-center text-gray-400">
@@ -127,33 +100,6 @@ function WatchContent() {
 
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6">
-      {/* Sticky player wakati wa scroll */}
-      {isScrolled && (
-        <div className="fixed top-16 left-0 right-0 z-40 bg-black/95 backdrop-blur-xl border-b border-white/10 p-2">
-          <div className="max-w-5xl mx-auto flex items-center gap-2">
-            <div className="w-28 sm:w-40 aspect-video rounded-lg overflow-hidden glass shrink-0">
-              <iframe
-                src={embedUrl}
-                title={title}
-                className="w-full h-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
-              />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold line-clamp-2">{title}</p>
-              {channel && <p className="text-[10px] text-gray-400 truncate">{channel}</p>}
-            </div>
-            <button
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="px-3 py-1.5 rounded-lg glass text-xs shrink-0"
-            >
-              Juu
-            </button>
-          </div>
-        </div>
-      )}
-
       <Link href="/" className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white mb-4">
         <ArrowLeft className="w-4 h-4" /> Nyuma
       </Link>
@@ -241,12 +187,7 @@ function WatchContent() {
         Tazama kwenye jukwaa la asili
       </a>
 
-      {/* Sehemu ya video zinazofanana — swipe hapa tu */}
-      <section
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
-        className="pt-4"
-      >
+      <section>
         <h2 className="text-lg font-bold mb-4">Video zinazofanana</h2>
         {loadingRelated ? (
           <p className="text-gray-400 text-sm">Inapakia...</p>
