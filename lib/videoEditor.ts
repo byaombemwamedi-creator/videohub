@@ -70,7 +70,7 @@ export async function editVideo(
   await ff.exec(args);
 
   const data = await ff.readFile(outputName);
-  const blob = new Blob([data], { type: 'video/mp4' });
+  const blob = new Blob([data.slice().buffer as ArrayBuffer], { type: 'video/mp4' });
 
   // Safisha
   await ff.deleteFile(inputName);
