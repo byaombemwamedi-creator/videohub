@@ -1,5 +1,5 @@
 import { FFmpeg, FFFSType } from '@ffmpeg/ffmpeg';
-import { fetchFile, toBlobURL } from '@ffmpeg/util';
+import { toBlobURL } from '@ffmpeg/util';
 
 let ffmpeg: FFmpeg | null = null;
 
@@ -10,6 +10,7 @@ export async function getFFmpeg(): Promise<FFmpeg> {
   await ffmpeg.load({
     coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
     wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+    log: true,
   });
   return ffmpeg;
 }
@@ -37,7 +38,6 @@ export async function editVideo(
   const inputName = 'input' + (inputFile.name.match(/\.[^.]+$/)?.[0] || '.mp4');
   const renamed = new File([inputFile], inputName, { type: inputFile.type });
 
-  // Unda folda na mount
   await ff.createDir('/input');
   await ff.mount(FFFSType.WORKERFS, { files: [renamed] }, '/input');
 
@@ -51,9 +51,7 @@ export async function editVideo(
   }
 
   const vFilters: string[] = [];
-  if (options.speed && options.speed !== 1) {
-    vFilters.push(`setpts=${1 / options.speed}*PTS`);
-  }
+  if (options.speed && options.speed !== 1) vFilters.push(`setpts=${1 / options.speed}*PTS`);
 
   if (options.filter === 'bw') vFilters.push('hue=s=0');
   else if (options.filter === 'sepia') vFilters.push('colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131');
@@ -73,18 +71,22 @@ export async function editVideo(
     vFilters.push(`drawtext=text='${cleanText}':x=(w-text_w)/2:y=h-th-40:fontsize=${size}:fontcolor=${color}:box=1:boxcolor=black@0.5:boxborderw=8`);
   }
 
-  if (vFilters.length > 0) {
-    args.push('-vf', vFilters.join(','));
-  }
+  if (vFilters.length > 0) args.push('-vf', vFilters.join(','));
 
-  if (options.mute) {
-    args.push('-an');
-  } else if (options.speed && options.speed !== 1) {
-    args.push('-filter:a', `atempo=${options.speed}`);
-  }
+  if (options.mute) args.push('-an');
+  else if (options.speed && options.speed !== 1) args.push('-filter:a', `atempo=${options.speed}`);
 
   args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', outputPath);
+
+  // Timeout ya sekunde 60
+  const timeout = setTimeout(() => {
+    ff.terminate();
+    ffmpeg = null;
+    if (onProgress) onProgress(-1);
+  }, 60000);
+
   await ff.exec(args);
+  clearTimeout(timeout);
 
   const data = await ff.readFile(outputPath);
 
