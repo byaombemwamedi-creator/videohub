@@ -10,7 +10,6 @@ export async function getFFmpeg(): Promise<FFmpeg> {
   await ffmpeg.load({
     coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
     wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-    log: true,
   });
   return ffmpeg;
 }
