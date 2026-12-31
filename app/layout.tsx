@@ -34,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/" className="text-gray-300 hover:text-white">Nyumbani</Link>
               <Link href="/search?q=kiswahili" className="text-gray-300 hover:text-white">Tafuta</Link>
               <Link href="/saved" className="text-gray-300 hover:text-white">❤️</Link>
+              <Link href="/studio" className="text-gray-300 hover:text-white">🎬</Link>
             </div>
           </nav>
         </header>
