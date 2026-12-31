@@ -40,7 +40,7 @@ export async function editVideo(
 
   // Mount faili kwenye WORKERFS
   const renamed = new File([inputFile], inputName, { type: inputFile.type });
-  await ff.mount('WORKERFS', { files: [renamed] }, '/input');
+  await ff.mount('WORKERFS' as any, { files: [renamed] }, '/input');
 
   const inputPath = '/input/' + inputName;
 
