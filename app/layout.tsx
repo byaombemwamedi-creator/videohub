@@ -30,11 +30,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 Video<span className="text-indigo-400">Hub</span>
               </span>
             </Link>
-            <div className="flex items-center gap-3 text-sm">
+            <div className="flex items-center gap-4 text-sm">
               <Link href="/" className="text-gray-300 hover:text-white">Nyumbani</Link>
               <Link href="/search?q=kiswahili" className="text-gray-300 hover:text-white">Tafuta</Link>
+              <Link href="/studio" className="text-gray-300 hover:text-white font-semibold text-indigo-400">🎬 Studio</Link>
               <Link href="/saved" className="text-gray-300 hover:text-white">❤️</Link>
-              <Link href="/studio" className="text-gray-300 hover:text-white">🎬</Link>
             </div>
           </nav>
         </header>

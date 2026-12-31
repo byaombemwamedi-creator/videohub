@@ -1,8 +1,18 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
-import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Gauge, Stamp, Loader2 } from 'lucide-react';
+import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Gauge, Stamp, Loader2, Type, Palette, Music, Film, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { editVideo, EditOptions } from '@/lib/videoEditor';
+
+const FILTERS = [
+  { id: 'none', label: 'Original' },
+  { id: 'bw', label: 'B&W' },
+  { id: 'sepia', label: 'Sepia' },
+  { id: 'vivid', label: 'Vivid' },
+  { id: 'cold', label: 'Baridi' },
+  { id: 'warm', label: 'Joto' },
+  { id: 'vintage', label: 'Vintage' },
+] as const;
 
 export default function StudioPage() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -18,16 +28,19 @@ export default function StudioPage() {
   const [speed, setSpeed] = useState(1);
   const [mute, setMute] = useState(false);
   const [watermark, setWatermark] = useState(true);
+  const [filter, setFilter] = useState<EditOptions['filter']>('none');
+  const [text, setText] = useState('');
+  const [textColor, setTextColor] = useState('white');
+  const [textSize, setTextSize] = useState(48);
+  const [showTextPanel, setShowTextPanel] = useState(false);
+  const [showFilterPanel, setShowFilterPanel] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // Kurekodi
   const startRecording = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' }, audio: true,
-      });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: true });
       streamRef.current = stream;
       if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play(); }
       const mr = new MediaRecorder(stream);
@@ -64,7 +77,7 @@ export default function StudioPage() {
     if (videoRef.current) {
       const d = videoRef.current.duration || 0;
       setDuration(d);
-      setEndTime(d);
+      setEndTime(Number(d.toFixed(2)));
     }
   };
 
@@ -76,9 +89,7 @@ export default function StudioPage() {
       const opts: EditOptions = {
         startTime: startTime > 0 ? startTime : undefined,
         endTime: endTime > 0 && endTime < duration ? endTime : undefined,
-        speed,
-        mute,
-        watermark,
+        speed, mute, watermark, filter, text, textColor, textSize,
       };
       const blob = await editVideo(videoFile, opts, (p) => setProgress(Math.round(p * 100)));
       const file = new File([blob], 'edited.mp4', { type: 'video/mp4' });
@@ -106,7 +117,7 @@ export default function StudioPage() {
   return (
     <div className="max-w-3xl mx-auto p-4 sm:p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">🎬 VideoHub Studio</h1>
+        <h1 className="text-2xl font-bold">🎬 VideoHub Studio Pro</h1>
         <Link href="/" className="text-sm text-gray-400 hover:text-white">Nyumbani</Link>
       </div>
 
@@ -138,42 +149,88 @@ export default function StudioPage() {
       </div>
 
       {videoUrl && !processing && (
-        <div className="glass rounded-2xl p-4 mb-4">
-          <h2 className="font-semibold mb-3 flex items-center gap-2"><Scissors className="w-4 h-4" /> Hariri Video</h2>
+        <div className="glass rounded-2xl p-4 mb-4 space-y-4">
+          <h2 className="font-semibold flex items-center gap-2"><Scissors className="w-4 h-4" /> Hariri Video</h2>
 
-          <div className="grid grid-cols-2 gap-3 mb-3">
-            <label className="text-sm">
-              Mwanzo (sekunde)
-              <input type="number" min={0} max={duration} value={startTime}
-                onChange={(e) => setStartTime(Number(e.target.value))}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm" />
-            </label>
-            <label className="text-sm">
-              Mwisho (sekunde)
-              <input type="number" min={0} max={duration} value={endTime}
-                onChange={(e) => setEndTime(Number(e.target.value))}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm" />
-            </label>
+          {/* Timeline Sliders */}
+          <div className="space-y-2">
+            <div className="flex justify-between text-xs text-gray-400">
+              <span>Mwanzo: {startTime.toFixed(1)}s</span>
+              <span>Mwisho: {endTime.toFixed(1)}s</span>
+            </div>
+            <input
+              type="range" min={0} max={duration} step={0.1} value={startTime}
+              onChange={(e) => setStartTime(Math.min(Number(e.target.value), endTime - 0.5))}
+              className="w-full accent-indigo-500"
+            />
+            <input
+              type="range" min={0} max={duration} step={0.1} value={endTime}
+              onChange={(e) => setEndTime(Math.max(Number(e.target.value), startTime + 0.5))}
+              className="w-full accent-indigo-500"
+            />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 mb-4">
-            <button onClick={() => setSpeed(speed === 1 ? 0.5 : 0.5)} className="px-3 py-2 rounded-xl glass text-sm">0.5x</button>
-            <button onClick={() => setSpeed(1)} className="px-3 py-2 rounded-xl glass text-sm">1x</button>
-            <button onClick={() => setSpeed(2)} className="px-3 py-2 rounded-xl glass text-sm">2x</button>
+          {/* Speed */}
+          <div className="grid grid-cols-3 gap-2">
+            {[0.5, 1, 2].map((s) => (
+              <button key={s} onClick={() => setSpeed(s)}
+                className={`px-3 py-2 rounded-xl text-sm ${speed === s ? 'bg-indigo-500' : 'glass'}`}>
+                {s}x
+              </button>
+            ))}
           </div>
 
-          <div className="flex flex-wrap gap-2 mb-4">
-            <button onClick={() => setMute(!mute)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${mute ? 'bg-indigo-500' : 'glass'}`}>
-              {mute ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />} {mute ? 'Sauti Imezimwa' : 'Sauti Ipo'}
+          {/* Tools */}
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setMute(!mute)}
+              className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${mute ? 'bg-indigo-500' : 'glass'}`}>
+              {mute ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />} Sauti
             </button>
-            <button onClick={() => setWatermark(!watermark)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${watermark ? 'bg-indigo-500' : 'glass'}`}>
+            <button onClick={() => setWatermark(!watermark)}
+              className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${watermark ? 'bg-indigo-500' : 'glass'}`}>
               <Stamp className="w-4 h-4" /> Watermark
             </button>
+            <button onClick={() => setShowFilterPanel(!showFilterPanel)}
+              className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showFilterPanel ? 'bg-indigo-500' : 'glass'}`}>
+              <Palette className="w-4 h-4" /> Filter
+            </button>
+            <button onClick={() => setShowTextPanel(!showTextPanel)}
+              className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showTextPanel ? 'bg-indigo-500' : 'glass'}`}>
+              <Type className="w-4 h-4" /> Maandishi
+            </button>
           </div>
 
-          <div className="flex gap-2">
+          {/* Filter Panel */}
+          {showFilterPanel && (
+            <div className="grid grid-cols-3 gap-2">
+              {FILTERS.map((f) => (
+                <button key={f.id} onClick={() => setFilter(f.id)}
+                  className={`px-3 py-2 rounded-xl text-xs ${filter === f.id ? 'bg-indigo-500' : 'glass'}`}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Text Panel */}
+          {showTextPanel && (
+            <div className="space-y-2">
+              <input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Andika maandishi..."
+                className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm"
+              />
+              <div className="flex gap-2">
+                <input type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)} className="w-12 h-10 rounded-lg" />
+                <input type="range" min={24} max={96} value={textSize} onChange={(e) => setTextSize(Number(e.target.value))} className="flex-1 accent-indigo-500" />
+              </div>
+            </div>
+          )}
+
+          <div className="flex gap-2 pt-2">
             <button onClick={applyEdit} className="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-sm font-medium flex items-center gap-2">
-              <Gauge className="w-4 h-4" /> Tumia Mabadiliko
+              <Sparkles className="w-4 h-4" /> Tumia Mabadiliko
             </button>
             <button onClick={downloadVideo} className="px-4 py-2.5 rounded-xl bg-green-500 hover:bg-green-600 text-sm font-medium flex items-center gap-2">
               <Download className="w-4 h-4" /> Pakua
