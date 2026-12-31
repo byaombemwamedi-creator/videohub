@@ -42,7 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         <footer className="border-t border-white/5 py-6 mt-10 relative z-10">
           <div className="max-w-6xl mx-auto px-4 text-center text-xs text-gray-500">
-            <p>VideoHub © {new Date().getFullYear()} — Video kutoka majukwaa rasmi</p>
+            <p>VideoHub © 2026 — Video kutoka majukwaa rasmi</p>
             <p className="mt-1">Video zote zinamilikiwa na wamiliki wao. Tunatumia API rasmi tu.</p>
           </div>
         </footer>
