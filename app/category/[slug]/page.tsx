@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -18,7 +18,7 @@ const BADGES: Record<string, { label: string; color: string }> = {
   peertube:    { label: 'PeerTube',    color: '#00A86B' },
 };
 
-export default function CategoryPage() {
+function CategoryContent() {
   const params = useParams();
   const slug = params.slug as string;
   const category = CATEGORIES[slug];
@@ -83,12 +83,10 @@ export default function CategoryPage() {
   );
 }
 
-export function generateStaticParams() {
-  return [
-    { slug: 'elimu' },
-    { slug: 'muziki' },
-    { slug: 'habari' },
-    { slug: 'michezo' },
-    { slug: 'watoto' },
-  ];
+export default function CategoryPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-gray-400">Inapakia...</div>}>
+      <CategoryContent />
+    </Suspense>
+  );
 }
