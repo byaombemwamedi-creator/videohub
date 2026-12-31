@@ -1,5 +1,3 @@
-export const instant = false;
-'use client';
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -17,6 +15,7 @@ const BADGES: Record<string, { label: string; color: string }> = {
   youtube:     { label: 'YouTube',     color: '#FF0000' },
   vimeo:       { label: 'Vimeo',       color: '#1AB7EA' },
   dailymotion: { label: 'Dailymotion', color: '#0066DC' },
+  peertube:    { label: 'PeerTube',    color: '#00A86B' },
 };
 
 export default function CategoryPage() {
@@ -57,6 +56,7 @@ export default function CategoryPage() {
             const watchUrl =
               '/watch?source=' + v.source +
               '&id=' + v.id +
+              '&embed=' + encodeURIComponent(v.embedUrl || '') +
               '&title=' + encodeURIComponent(v.title) +
               '&channel=' + encodeURIComponent(v.channel);
             return (
