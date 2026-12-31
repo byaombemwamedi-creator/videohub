@@ -24,9 +24,6 @@ export type EditOptions = {
   text?: string;
   textColor?: string;
   textSize?: number;
-  intro?: boolean;
-  bgMusic?: File | null;
-  bgVolume?: number;
 };
 
 export async function editVideo(
@@ -37,25 +34,27 @@ export async function editVideo(
   const ff = await getFFmpeg();
   if (onProgress) ff.on('progress', ({ progress }) => onProgress(progress));
 
+  // Tumia WORKERFS badala ya fetchFile (inayosoma faili lote kwenye RAM)
   const inputName = 'input' + (inputFile.name.match(/\.[^.]+$/)?.[0] || '.mp4');
   const outputName = 'output.mp4';
-  await ff.writeFile(inputName, await fetchFile(inputFile));
 
-  const args: string[] = ['-i', inputName];
+  // Mount faili kwenye WORKERFS
+  const renamed = new File([inputFile], inputName, { type: inputFile.type });
+  await ff.mount('WORKERFS', { files: [renamed] }, '/input');
 
-  // Trim
+  const inputPath = '/input/' + inputName;
+
+  const args: string[] = ['-i', inputPath];
+
   if (options.startTime !== undefined && options.endTime !== undefined) {
     args.push('-ss', String(options.startTime), '-to', String(options.endTime));
   }
 
-  // Video Filters (kasi, rangi, watermark, maandishi)
   const vFilters: string[] = [];
-
   if (options.speed && options.speed !== 1) {
     vFilters.push(`setpts=${1 / options.speed}*PTS`);
   }
 
-  // Color filters
   if (options.filter === 'bw') vFilters.push('hue=s=0');
   else if (options.filter === 'sepia') vFilters.push('colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131');
   else if (options.filter === 'vivid') vFilters.push('eq=saturation=1.5:contrast=1.1');
@@ -63,12 +62,10 @@ export async function editVideo(
   else if (options.filter === 'warm') vFilters.push('colorbalance=rs=0.1:bs=-0.1');
   else if (options.filter === 'vintage') vFilters.push('curves=vintage');
 
-  // Watermark
   if (options.watermark) {
     vFilters.push(`drawtext=text='VideoHub':x=w-tw-20:y=20:fontsize=24:fontcolor=white@0.7:box=1:boxcolor=black@0.4:boxborderw=6`);
   }
 
-  // Maandishi (Text overlay)
   if (options.text && options.text.trim()) {
     const color = options.textColor || 'white';
     const size = options.textSize || 48;
@@ -80,17 +77,16 @@ export async function editVideo(
     args.push('-vf', vFilters.join(','));
   }
 
-  // Audio (kasi na mute)
   if (options.mute) {
     args.push('-an');
   } else if (options.speed && options.speed !== 1) {
     args.push('-filter:a', `atempo=${options.speed}`);
   }
 
-  args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', outputName);
+  args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '/output/' + outputName);
   await ff.exec(args);
 
-  const data = await ff.readFile(outputName);
+  const data = await ff.readFile('/output/' + outputName);
 
   let buffer: ArrayBuffer;
   if (data instanceof Uint8Array) {
@@ -101,7 +97,9 @@ export async function editVideo(
   }
 
   const blob = new Blob([buffer], { type: 'video/mp4' });
-  await ff.deleteFile(inputName);
-  await ff.deleteFile(outputName);
+
+  await ff.unmount('/input').catch(() => {});
+  await ff.deleteFile('/output/' + outputName).catch(() => {});
+
   return blob;
 }
