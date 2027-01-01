@@ -1,8 +1,8 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
-import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Gauge, Stamp, Loader2, Type, Palette, Music, Film, Sparkles } from 'lucide-react';
+import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Stamp, Loader2, Type, Palette, Sparkles } from 'lucide-react';
 import Link from 'next/link';
-import { editVideo, EditOptions } from '@/lib/videoEditor';
+import { editVideoCanvas, CanvasEditOptions } from '@/lib/canvasEditor';
 
 const FILTERS = [
   { id: 'none', label: 'Original' },
@@ -28,7 +28,7 @@ export default function StudioPage() {
   const [speed, setSpeed] = useState(1);
   const [mute, setMute] = useState(false);
   const [watermark, setWatermark] = useState(true);
-  const [filter, setFilter] = useState<EditOptions['filter']>('none');
+  const [filter, setFilter] = useState<CanvasEditOptions['filter']>('none');
   const [text, setText] = useState('');
   const [textColor, setTextColor] = useState('white');
   const [textSize, setTextSize] = useState(48);
@@ -86,13 +86,13 @@ export default function StudioPage() {
     setProcessing(true);
     setProgress(0);
     try {
-      const opts: EditOptions = {
+      const opts: CanvasEditOptions = {
         startTime: startTime > 0 ? startTime : undefined,
         endTime: endTime > 0 && endTime < duration ? endTime : undefined,
         speed, mute, watermark, filter, text, textColor, textSize,
       };
-      const blob = await editVideo(videoFile, opts, (p) => setProgress(Math.round(p * 100)));
-      const file = new File([blob], 'edited.mp4', { type: 'video/mp4' });
+      const blob = await editVideoCanvas(videoFile, opts, (p) => setProgress(p));
+      const file = new File([blob], 'edited.webm', { type: 'video/webm' });
       setVideoFile(file);
       setVideoUrl(URL.createObjectURL(blob));
     } catch (e: any) { alert('Imeshindwa kuhariri: ' + e.message); }
@@ -103,7 +103,7 @@ export default function StudioPage() {
     if (!videoUrl) return;
     const a = document.createElement('a');
     a.href = videoUrl;
-    a.download = videoFile?.name || 'videohub-video.mp4';
+    a.download = videoFile?.name || 'videohub-video.webm';
     a.click();
   };
 
@@ -152,7 +152,6 @@ export default function StudioPage() {
         <div className="glass rounded-2xl p-4 mb-4 space-y-4">
           <h2 className="font-semibold flex items-center gap-2"><Scissors className="w-4 h-4" /> Hariri Video</h2>
 
-          {/* Timeline Sliders */}
           <div className="space-y-2">
             <div className="flex justify-between text-xs text-gray-400">
               <span>Mwanzo: {startTime.toFixed(1)}s</span>
@@ -170,7 +169,6 @@ export default function StudioPage() {
             />
           </div>
 
-          {/* Speed */}
           <div className="grid grid-cols-3 gap-2">
             {[0.5, 1, 2].map((s) => (
               <button key={s} onClick={() => setSpeed(s)}
@@ -180,7 +178,6 @@ export default function StudioPage() {
             ))}
           </div>
 
-          {/* Tools */}
           <div className="flex flex-wrap gap-2">
             <button onClick={() => setMute(!mute)}
               className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${mute ? 'bg-indigo-500' : 'glass'}`}>
@@ -200,7 +197,6 @@ export default function StudioPage() {
             </button>
           </div>
 
-          {/* Filter Panel */}
           {showFilterPanel && (
             <div className="grid grid-cols-3 gap-2">
               {FILTERS.map((f) => (
@@ -212,7 +208,6 @@ export default function StudioPage() {
             </div>
           )}
 
-          {/* Text Panel */}
           {showTextPanel && (
             <div className="space-y-2">
               <input
