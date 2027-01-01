@@ -8,6 +8,10 @@ export type CanvasEditOptions = {
   text?: string;
   textColor?: string;
   textSize?: number;
+  intro?: boolean;
+  outro?: boolean;
+  template?: 'none' | 'habari' | 'muziki' | 'elimu' | 'vichekesho';
+  bgMusic?: File | null;
 };
 
 const CSS_FILTERS: Record<string, string> = {
@@ -18,6 +22,14 @@ const CSS_FILTERS: Record<string, string> = {
   cold: 'hue-rotate(180deg) saturate(120%)',
   warm: 'sepia(30%) saturate(140%)',
   vintage: 'sepia(60%) contrast(90%) brightness(90%)',
+};
+
+const TEMPLATES: Record<string, { color: string; accent: string; label: string }> = {
+  none: { color: '#0a0a0f', accent: '#6366f1', label: '' },
+  habari: { color: '#0a0a0f', accent: '#ef4444', label: 'HABARI' },
+  muziki: { color: '#1a0a2e', accent: '#ec4899', label: 'MUZIKI' },
+  elimu: { color: '#0a1a2e', accent: '#3b82f6', label: 'ELIMU' },
+  vichekesho: { color: '#1a1a0a', accent: '#eab308', label: 'VICHECHEKSHO' },
 };
 
 export async function editVideoCanvas(
@@ -38,28 +50,40 @@ export async function editVideoCanvas(
     let mediaRecorder: MediaRecorder;
     const chunks: Blob[] = [];
     let audioCtx: AudioContext | null = null;
-    let audioStream: MediaStream | null = null;
+
+    const template = TEMPLATES[options.template || 'none'];
+    const introDuration = options.intro ? 2000 : 0; // ms
+    const outroDuration = options.outro ? 2000 : 0;
 
     video.onloadedmetadata = async () => {
       const start = options.startTime ?? 0;
       const end = options.endTime ?? video.duration;
-      const totalDuration = end - start;
+      const totalDuration = (end - start) * 1000 + introDuration + outroDuration;
 
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
 
       const stream = canvas.captureStream(30);
 
-      // Sauti (kama haijazimwa)
       if (!options.mute) {
         try {
           audioCtx = new AudioContext();
           const source = audioCtx.createMediaElementSource(video);
           const dest = audioCtx.createMediaStreamDestination();
           source.connect(dest);
-          audioStream = dest.stream;
-          audioStream.getAudioTracks().forEach((t) => stream.addTrack(t));
+          dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
         } catch {}
+      }
+
+      // Muziki wa nyuma
+      let bgAudio: HTMLAudioElement | null = null;
+      if (options.bgMusic && audioCtx) {
+        bgAudio = new Audio(URL.createObjectURL(options.bgMusic));
+        bgAudio.loop = true;
+        const bgSource = audioCtx.createMediaElementSource(bgAudio);
+        const bgDest = audioCtx.createMediaStreamDestination();
+        bgSource.connect(bgDest);
+        bgDest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
       }
 
       const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
@@ -82,22 +106,74 @@ export async function editVideoCanvas(
         resolve(blob);
       };
 
+      mediaRecorder.start();
+
+      const startTime = Date.now();
+
+      // INTRO
+      if (options.intro) {
+        const introEnd = Date.now() + introDuration;
+        await new Promise<void>((res) => {
+          const drawIntro = () => {
+            const now = Date.now();
+            const p = Math.min(1, (now - (introEnd - introDuration)) / introDuration);
+            ctx.fillStyle = '#0a0a0f';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = template.accent;
+            ctx.font = `bold ${Math.floor(canvas.height / 8)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.globalAlpha = p;
+            ctx.fillText('VideoHub', canvas.width / 2, canvas.height / 2 - 30);
+            ctx.font = `bold ${Math.floor(canvas.height / 16)}px sans-serif`;
+            ctx.fillStyle = 'white';
+            ctx.fillText(template.label || 'Original', canvas.width / 2, canvas.height / 2 + 60);
+            ctx.globalAlpha = 1;
+            if (now < introEnd) requestAnimationFrame(drawIntro);
+            else res();
+          };
+          drawIntro();
+        });
+      }
+
+      // VIDEO
       video.currentTime = start;
       await new Promise((r) => (video.onseeked = r));
       video.playbackRate = options.speed ?? 1;
-
-      // Weka filter kwenye video (kwa Canvas tunatumia ctx.filter)
-      ctx.filter = CSS_FILTERS[options.filter || 'none'];
+      if (bgAudio) bgAudio.play().catch(() => {});
 
       const drawFrame = () => {
         if (video.currentTime >= end) {
-          mediaRecorder.stop();
+          if (options.outro) {
+            const outroEnd = Date.now() + outroDuration;
+            const drawOutro = () => {
+              const now = Date.now();
+              const p = Math.min(1, (now - (outroEnd - outroDuration)) / outroDuration);
+              ctx.fillStyle = '#0a0a0f';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.fillStyle = template.accent;
+              ctx.font = `bold ${Math.floor(canvas.height / 8)}px sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.globalAlpha = p;
+              ctx.fillText('VideoHub', canvas.width / 2, canvas.height / 2 - 40);
+              ctx.font = `${Math.floor(canvas.height / 20)}px sans-serif`;
+              ctx.fillStyle = 'white';
+              ctx.fillText('Tazama zaidi kwenye VideoHub', canvas.width / 2, canvas.height / 2 + 40);
+              ctx.globalAlpha = 1;
+              if (now < outroEnd) requestAnimationFrame(drawOutro);
+              else mediaRecorder.stop();
+            };
+            drawOutro();
+          } else {
+            mediaRecorder.stop();
+          }
           return;
         }
+
         ctx.filter = CSS_FILTERS[options.filter || 'none'];
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-        // Watermark
         if (options.watermark) {
           ctx.save();
           ctx.filter = 'none';
@@ -111,7 +187,6 @@ export async function editVideoCanvas(
           ctx.restore();
         }
 
-        // Maandishi
         if (options.text && options.text.trim()) {
           ctx.save();
           ctx.filter = 'none';
@@ -126,18 +201,15 @@ export async function editVideoCanvas(
           ctx.restore();
         }
 
-        // Progress
         if (onProgress) {
-          const p = Math.min(100, ((video.currentTime - start) / totalDuration) * 100);
+          const elapsed = Date.now() - startTime;
+          const p = Math.min(100, (elapsed / totalDuration) * 100);
           onProgress(Math.round(p));
         }
 
-        if (!video.paused && !video.ended) {
-          requestAnimationFrame(drawFrame);
-        }
+        if (!video.paused && !video.ended) requestAnimationFrame(drawFrame);
       };
 
-      mediaRecorder.start();
       await video.play();
       drawFrame();
     };

@@ -1,6 +1,6 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
-import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Stamp, Loader2, Type, Palette, Sparkles } from 'lucide-react';
+import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Stamp, Loader2, Type, Palette, Sparkles, Film, Music, Play, SkipForward } from 'lucide-react';
 import Link from 'next/link';
 import { editVideoCanvas, CanvasEditOptions } from '@/lib/canvasEditor';
 
@@ -12,6 +12,14 @@ const FILTERS = [
   { id: 'cold', label: 'Baridi' },
   { id: 'warm', label: 'Joto' },
   { id: 'vintage', label: 'Vintage' },
+] as const;
+
+const TEMPLATES = [
+  { id: 'none', label: 'Bila' },
+  { id: 'habari', label: 'Habari' },
+  { id: 'muziki', label: 'Muziki' },
+  { id: 'elimu', label: 'Elimu' },
+  { id: 'vichekesho', label: 'Vichekesho' },
 ] as const;
 
 export default function StudioPage() {
@@ -32,8 +40,13 @@ export default function StudioPage() {
   const [text, setText] = useState('');
   const [textColor, setTextColor] = useState('white');
   const [textSize, setTextSize] = useState(48);
+  const [intro, setIntro] = useState(false);
+  const [outro, setOutro] = useState(false);
+  const [template, setTemplate] = useState<CanvasEditOptions['template']>('none');
+  const [bgMusic, setBgMusic] = useState<File | null>(null);
   const [showTextPanel, setShowTextPanel] = useState(false);
   const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [showTemplatePanel, setShowTemplatePanel] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -90,6 +103,7 @@ export default function StudioPage() {
         startTime: startTime > 0 ? startTime : undefined,
         endTime: endTime > 0 && endTime < duration ? endTime : undefined,
         speed, mute, watermark, filter, text, textColor, textSize,
+        intro, outro, template, bgMusic,
       };
       const blob = await editVideoCanvas(videoFile, opts, (p) => setProgress(p));
       const file = new File([blob], 'edited.webm', { type: 'video/webm' });
@@ -157,16 +171,12 @@ export default function StudioPage() {
               <span>Mwanzo: {startTime.toFixed(1)}s</span>
               <span>Mwisho: {endTime.toFixed(1)}s</span>
             </div>
-            <input
-              type="range" min={0} max={duration} step={0.1} value={startTime}
+            <input type="range" min={0} max={duration} step={0.1} value={startTime}
               onChange={(e) => setStartTime(Math.min(Number(e.target.value), endTime - 0.5))}
-              className="w-full accent-indigo-500"
-            />
-            <input
-              type="range" min={0} max={duration} step={0.1} value={endTime}
+              className="w-full accent-indigo-500" />
+            <input type="range" min={0} max={duration} step={0.1} value={endTime}
               onChange={(e) => setEndTime(Math.max(Number(e.target.value), startTime + 0.5))}
-              className="w-full accent-indigo-500"
-            />
+              className="w-full accent-indigo-500" />
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -179,21 +189,26 @@ export default function StudioPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => setMute(!mute)}
-              className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${mute ? 'bg-indigo-500' : 'glass'}`}>
+            <button onClick={() => setMute(!mute)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${mute ? 'bg-indigo-500' : 'glass'}`}>
               {mute ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />} Sauti
             </button>
-            <button onClick={() => setWatermark(!watermark)}
-              className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${watermark ? 'bg-indigo-500' : 'glass'}`}>
+            <button onClick={() => setWatermark(!watermark)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${watermark ? 'bg-indigo-500' : 'glass'}`}>
               <Stamp className="w-4 h-4" /> Watermark
             </button>
-            <button onClick={() => setShowFilterPanel(!showFilterPanel)}
-              className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showFilterPanel ? 'bg-indigo-500' : 'glass'}`}>
+            <button onClick={() => setShowFilterPanel(!showFilterPanel)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showFilterPanel ? 'bg-indigo-500' : 'glass'}`}>
               <Palette className="w-4 h-4" /> Filter
             </button>
-            <button onClick={() => setShowTextPanel(!showTextPanel)}
-              className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showTextPanel ? 'bg-indigo-500' : 'glass'}`}>
+            <button onClick={() => setShowTextPanel(!showTextPanel)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showTextPanel ? 'bg-indigo-500' : 'glass'}`}>
               <Type className="w-4 h-4" /> Maandishi
+            </button>
+            <button onClick={() => setIntro(!intro)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${intro ? 'bg-indigo-500' : 'glass'}`}>
+              <Play className="w-4 h-4" /> Intro
+            </button>
+            <button onClick={() => setOutro(!outro)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${outro ? 'bg-indigo-500' : 'glass'}`}>
+              <SkipForward className="w-4 h-4" /> Outro
+            </button>
+            <button onClick={() => setShowTemplatePanel(!showTemplatePanel)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showTemplatePanel ? 'bg-indigo-500' : 'glass'}`}>
+              <Film className="w-4 h-4" /> Template
             </button>
           </div>
 
@@ -210,18 +225,31 @@ export default function StudioPage() {
 
           {showTextPanel && (
             <div className="space-y-2">
-              <input
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="Andika maandishi..."
-                className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm"
-              />
+              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Andika maandishi..."
+                className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm" />
               <div className="flex gap-2">
                 <input type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)} className="w-12 h-10 rounded-lg" />
                 <input type="range" min={24} max={96} value={textSize} onChange={(e) => setTextSize(Number(e.target.value))} className="flex-1 accent-indigo-500" />
               </div>
             </div>
           )}
+
+          {showTemplatePanel && (
+            <div className="grid grid-cols-3 gap-2">
+              {TEMPLATES.map((t) => (
+                <button key={t.id} onClick={() => setTemplate(t.id)}
+                  className={`px-3 py-2 rounded-xl text-xs ${template === t.id ? 'bg-indigo-500' : 'glass'}`}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <label className="flex items-center gap-2 cursor-pointer glass rounded-xl px-3 py-2 text-sm">
+            <Music className="w-4 h-4" />
+            <span className="flex-1">{bgMusic ? bgMusic.name : 'Ongeza Muziki wa Nyuma (mp3)'}</span>
+            <input type="file" accept="audio/*" onChange={(e) => setBgMusic(e.target.files?.[0] || null)} className="hidden" />
+          </label>
 
           <div className="flex gap-2 pt-2">
             <button onClick={applyEdit} className="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-sm font-medium flex items-center gap-2">
