@@ -1,8 +1,8 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
-import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Stamp, Loader2, Type, Palette, Sparkles, Film, Music, Play, SkipForward } from 'lucide-react';
+import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Stamp, Loader2, Type, Palette, Sparkles, Film, Music, Play, SkipForward, Crop, ZoomIn } from 'lucide-react';
 import Link from 'next/link';
-import { editVideoCanvas, CanvasEditOptions } from '@/lib/canvasEditor';
+import { editVideoCanvas, CanvasEditOptions, AspectRatio, TextAnimation } from '@/lib/canvasEditor';
 
 const FILTERS = [
   { id: 'none', label: 'Original' },
@@ -20,7 +20,25 @@ const TEMPLATES = [
   { id: 'muziki', label: 'Muziki' },
   { id: 'elimu', label: 'Elimu' },
   { id: 'vichekesho', label: 'Vichekesho' },
+  { id: 'michezo', label: 'Michezo' },
+  { id: 'teknolojia', label: 'Teknolojia' },
 ] as const;
+
+const RATIOS: { id: AspectRatio; label: string }[] = [
+  { id: '16:9', label: 'YouTube (16:9)' },
+  { id: '9:16', label: 'TikTok/Shorts (9:16)' },
+  { id: '1:1', label: 'Instagram (1:1)' },
+  { id: '4:5', label: 'Facebook (4:5)' },
+  { id: '4:3', label: 'Classic (4:3)' },
+];
+
+const ANIMATIONS: { id: TextAnimation; label: string }[] = [
+  { id: 'none', label: 'Bila' },
+  { id: 'fade', label: 'Fade' },
+  { id: 'slide', label: 'Slide' },
+  { id: 'zoom', label: 'Zoom' },
+  { id: 'bounce', label: 'Bounce' },
+];
 
 export default function StudioPage() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -33,13 +51,19 @@ export default function StudioPage() {
 
   const [startTime, setStartTime] = useState(0);
   const [endTime, setEndTime] = useState(0);
+  const [cutStart, setCutStart] = useState<number | undefined>(undefined);
+  const [cutEnd, setCutEnd] = useState<number | undefined>(undefined);
   const [speed, setSpeed] = useState(1);
+  const [audioSpeed, setAudioSpeed] = useState(1);
   const [mute, setMute] = useState(false);
   const [watermark, setWatermark] = useState(true);
   const [filter, setFilter] = useState<CanvasEditOptions['filter']>('none');
   const [text, setText] = useState('');
   const [textColor, setTextColor] = useState('white');
   const [textSize, setTextSize] = useState(48);
+  const [textAnimation, setTextAnimation] = useState<TextAnimation>('none');
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
+  const [zoom, setZoom] = useState(1);
   const [intro, setIntro] = useState(false);
   const [outro, setOutro] = useState(false);
   const [template, setTemplate] = useState<CanvasEditOptions['template']>('none');
@@ -47,6 +71,8 @@ export default function StudioPage() {
   const [showTextPanel, setShowTextPanel] = useState(false);
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const [showTemplatePanel, setShowTemplatePanel] = useState(false);
+  const [showRatioPanel, setShowRatioPanel] = useState(false);
+  const [showCutPanel, setShowCutPanel] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -102,8 +128,9 @@ export default function StudioPage() {
       const opts: CanvasEditOptions = {
         startTime: startTime > 0 ? startTime : undefined,
         endTime: endTime > 0 && endTime < duration ? endTime : undefined,
-        speed, mute, watermark, filter, text, textColor, textSize,
-        intro, outro, template, bgMusic,
+        cutStart, cutEnd, speed, audioSpeed, mute, watermark, filter,
+        text, textColor, textSize, textAnimation,
+        aspectRatio, zoom, intro, outro, template, bgMusic,
       };
       const blob = await editVideoCanvas(videoFile, opts, (p) => setProgress(p));
       const file = new File([blob], 'edited.webm', { type: 'video/webm' });
@@ -201,6 +228,12 @@ export default function StudioPage() {
             <button onClick={() => setShowTextPanel(!showTextPanel)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showTextPanel ? 'bg-indigo-500' : 'glass'}`}>
               <Type className="w-4 h-4" /> Maandishi
             </button>
+            <button onClick={() => setShowRatioPanel(!showRatioPanel)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showRatioPanel ? 'bg-indigo-500' : 'glass'}`}>
+              <Crop className="w-4 h-4" /> Ukubwa
+            </button>
+            <button onClick={() => setShowCutPanel(!showCutPanel)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showCutPanel ? 'bg-indigo-500' : 'glass'}`}>
+              <Scissors className="w-4 h-4" /> Kata Kati
+            </button>
             <button onClick={() => setIntro(!intro)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${intro ? 'bg-indigo-500' : 'glass'}`}>
               <Play className="w-4 h-4" /> Intro
             </button>
@@ -223,6 +256,37 @@ export default function StudioPage() {
             </div>
           )}
 
+          {showRatioPanel && (
+            <div className="grid grid-cols-2 gap-2">
+              {RATIOS.map((r) => (
+                <button key={r.id} onClick={() => setAspectRatio(r.id)}
+                  className={`px-3 py-2 rounded-xl text-xs ${aspectRatio === r.id ? 'bg-indigo-500' : 'glass'}`}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showCutPanel && (
+            <div className="space-y-2">
+              <p className="text-xs text-gray-400">Chagua sehemu ya kati ya kuondoa (hiari):</p>
+              <div className="flex gap-2">
+                <label className="flex-1 text-xs">
+                  Kuanzia
+                  <input type="number" min={startTime} max={endTime} value={cutStart ?? ''}
+                    onChange={(e) => setCutStart(e.target.value ? Number(e.target.value) : undefined)}
+                    className="w-full mt-1 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm" />
+                </label>
+                <label className="flex-1 text-xs">
+                  Hadi
+                  <input type="number" min={startTime} max={endTime} value={cutEnd ?? ''}
+                    onChange={(e) => setCutEnd(e.target.value ? Number(e.target.value) : undefined)}
+                    className="w-full mt-1 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm" />
+                </label>
+              </div>
+            </div>
+          )}
+
           {showTextPanel && (
             <div className="space-y-2">
               <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Andika maandishi..."
@@ -230,6 +294,14 @@ export default function StudioPage() {
               <div className="flex gap-2">
                 <input type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)} className="w-12 h-10 rounded-lg" />
                 <input type="range" min={24} max={96} value={textSize} onChange={(e) => setTextSize(Number(e.target.value))} className="flex-1 accent-indigo-500" />
+              </div>
+              <div className="grid grid-cols-5 gap-2">
+                {ANIMATIONS.map((a) => (
+                  <button key={a.id} onClick={() => setTextAnimation(a.id)}
+                    className={`px-2 py-1.5 rounded-lg text-xs ${textAnimation === a.id ? 'bg-indigo-500' : 'glass'}`}>
+                    {a.label}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -244,6 +316,14 @@ export default function StudioPage() {
               ))}
             </div>
           )}
+
+          <div className="flex items-center gap-2 glass rounded-xl px-3 py-2">
+            <ZoomIn className="w-4 h-4" />
+            <span className="text-xs">Zoom: {zoom.toFixed(1)}x</span>
+            <input type="range" min={1} max={2} step={0.1} value={zoom}
+              onChange={(e) => setZoom(Number(e.target.value))}
+              className="flex-1 accent-indigo-500" />
+          </div>
 
           <label className="flex items-center gap-2 cursor-pointer glass rounded-xl px-3 py-2 text-sm">
             <Music className="w-4 h-4" />

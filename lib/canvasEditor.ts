@@ -1,17 +1,28 @@
+export type AspectRatio = '16:9' | '9:16' | '1:1' | '4:5' | '4:3';
+
+export type TextAnimation = 'none' | 'fade' | 'slide' | 'zoom' | 'bounce';
+
 export type CanvasEditOptions = {
   startTime?: number;
   endTime?: number;
+  cutStart?: number;   // sehemu ya kati ya kukata (hiari)
+  cutEnd?: number;
   speed?: number;
+  audioSpeed?: number;
   mute?: boolean;
   watermark?: boolean;
   filter?: 'none' | 'bw' | 'sepia' | 'vivid' | 'cold' | 'warm' | 'vintage';
   text?: string;
   textColor?: string;
   textSize?: number;
+  textAnimation?: TextAnimation;
+  aspectRatio?: AspectRatio;
   intro?: boolean;
   outro?: boolean;
-  template?: 'none' | 'habari' | 'muziki' | 'elimu' | 'vichekesho';
+  template?: 'none' | 'habari' | 'muziki' | 'elimu' | 'vichekesho' | 'michezo' | 'teknolojia';
   bgMusic?: File | null;
+  bgColor?: string;
+  zoom?: number; // 1 = normal, 1.5 = kukuza
 };
 
 const CSS_FILTERS: Record<string, string> = {
@@ -30,7 +41,21 @@ const TEMPLATES: Record<string, { color: string; accent: string; label: string }
   muziki: { color: '#1a0a2e', accent: '#ec4899', label: 'MUZIKI' },
   elimu: { color: '#0a1a2e', accent: '#3b82f6', label: 'ELIMU' },
   vichekesho: { color: '#1a1a0a', accent: '#eab308', label: 'VICHECHEKSHO' },
+  michezo: { color: '#0a1a0a', accent: '#22c55e', label: 'MICHEZO' },
+  teknolojia: { color: '#0a0a2e', accent: '#8b5cf6', label: 'TEKNOLOJIA' },
 };
+
+function getDimensions(videoW: number, videoH: number, ratio: AspectRatio): { w: number; h: number } {
+  const short = Math.min(videoW, videoH);
+  switch (ratio) {
+    case '9:16': return { w: Math.round(short * 0.5625), h: short };
+    case '1:1': return { w: short, h: short };
+    case '4:5': return { w: Math.round(short * 0.8), h: short };
+    case '4:3': return { w: short, h: Math.round(short * 0.75) };
+    case '16:9':
+    default: return { w: Math.round(short * 1.777), h: short };
+  }
+}
 
 export async function editVideoCanvas(
   inputFile: File,
@@ -52,16 +77,19 @@ export async function editVideoCanvas(
     let audioCtx: AudioContext | null = null;
 
     const template = TEMPLATES[options.template || 'none'];
-    const introDuration = options.intro ? 2000 : 0; // ms
+    const introDuration = options.intro ? 2000 : 0;
     const outroDuration = options.outro ? 2000 : 0;
 
     video.onloadedmetadata = async () => {
       const start = options.startTime ?? 0;
       const end = options.endTime ?? video.duration;
+      const cutS = options.cutStart;
+      const cutE = options.cutEnd;
       const totalDuration = (end - start) * 1000 + introDuration + outroDuration;
 
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      const dims = getDimensions(video.videoWidth, video.videoHeight, options.aspectRatio || '16:9');
+      canvas.width = dims.w;
+      canvas.height = dims.h;
 
       const stream = canvas.captureStream(30);
 
@@ -75,7 +103,6 @@ export async function editVideoCanvas(
         } catch {}
       }
 
-      // Muziki wa nyuma
       let bgAudio: HTMLAudioElement | null = null;
       if (options.bgMusic && audioCtx) {
         bgAudio = new Audio(URL.createObjectURL(options.bgMusic));
@@ -90,15 +117,8 @@ export async function editVideoCanvas(
         ? 'video/webm;codecs=vp9'
         : 'video/webm';
 
-      mediaRecorder = new MediaRecorder(stream, {
-        mimeType,
-        videoBitsPerSecond: 2500000,
-      });
-
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-
+      mediaRecorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 2500000 });
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
       mediaRecorder.onstop = () => {
         const blob = new Blob(chunks, { type: 'video/webm' });
         if (audioCtx) audioCtx.close();
@@ -107,8 +127,21 @@ export async function editVideoCanvas(
       };
 
       mediaRecorder.start();
-
       const startTime = Date.now();
+
+      const drawCover = () => {
+        // Jaza nyuma kwa rangi
+        ctx.fillStyle = options.bgColor || template.color;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        // Chora video katikati na kuiweka ndani (cover)
+        const zoom = options.zoom || 1;
+        const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight) * zoom;
+        const dw = video.videoWidth * scale;
+        const dh = video.videoHeight * scale;
+        const dx = (canvas.width - dw) / 2;
+        const dy = (canvas.height - dh) / 2;
+        ctx.drawImage(video, dx, dy, dw, dh);
+      };
 
       // INTRO
       if (options.intro) {
@@ -117,7 +150,7 @@ export async function editVideoCanvas(
           const drawIntro = () => {
             const now = Date.now();
             const p = Math.min(1, (now - (introEnd - introDuration)) / introDuration);
-            ctx.fillStyle = '#0a0a0f';
+            ctx.fillStyle = template.color;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.fillStyle = template.accent;
             ctx.font = `bold ${Math.floor(canvas.height / 8)}px sans-serif`;
@@ -142,6 +175,9 @@ export async function editVideoCanvas(
       video.playbackRate = options.speed ?? 1;
       if (bgAudio) bgAudio.play().catch(() => {});
 
+      const textStart = Date.now();
+      const textAnimDuration = 1000;
+
       const drawFrame = () => {
         if (video.currentTime >= end) {
           if (options.outro) {
@@ -149,7 +185,7 @@ export async function editVideoCanvas(
             const drawOutro = () => {
               const now = Date.now();
               const p = Math.min(1, (now - (outroEnd - outroDuration)) / outroDuration);
-              ctx.fillStyle = '#0a0a0f';
+              ctx.fillStyle = template.color;
               ctx.fillRect(0, 0, canvas.width, canvas.height);
               ctx.fillStyle = template.accent;
               ctx.font = `bold ${Math.floor(canvas.height / 8)}px sans-serif`;
@@ -171,13 +207,20 @@ export async function editVideoCanvas(
           return;
         }
 
+        // Ruka sehemu iliyokatwa
+        if (cutS !== undefined && cutE !== undefined && video.currentTime >= cutS && video.currentTime < cutE) {
+          video.currentTime = cutE;
+          requestAnimationFrame(drawFrame);
+          return;
+        }
+
         ctx.filter = CSS_FILTERS[options.filter || 'none'];
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        drawCover();
 
         if (options.watermark) {
           ctx.save();
           ctx.filter = 'none';
-          ctx.font = 'bold 24px sans-serif';
+          ctx.font = `bold ${Math.floor(canvas.width / 25)}px sans-serif`;
           ctx.fillStyle = 'rgba(0,0,0,0.4)';
           const text = 'VideoHub';
           const tw = ctx.measureText(text).width;
@@ -190,14 +233,29 @@ export async function editVideoCanvas(
         if (options.text && options.text.trim()) {
           ctx.save();
           ctx.filter = 'none';
-          ctx.font = `bold ${options.textSize ?? 48}px sans-serif`;
+          const elapsed = Date.now() - textStart;
+          const tp = Math.min(1, elapsed / textAnimDuration);
+          const anim = options.textAnimation || 'none';
+
+          let tx = canvas.width / 2;
+          let ty = canvas.height - 50;
+          let alpha = 1;
+          let scale = 1;
+
+          if (anim === 'fade') alpha = tp;
+          else if (anim === 'slide') ty = canvas.height - 50 + (1 - tp) * 200;
+          else if (anim === 'zoom') scale = 0.5 + tp * 0.5;
+          else if (anim === 'bounce') ty = canvas.height - 50 - Math.abs(Math.sin(tp * Math.PI)) * 40;
+
+          ctx.font = `bold ${(options.textSize ?? 48) * scale}px sans-serif`;
           ctx.fillStyle = options.textColor ?? 'white';
           ctx.textAlign = 'center';
           ctx.strokeStyle = 'rgba(0,0,0,0.7)';
           ctx.lineWidth = 6;
-          const y = canvas.height - 50;
-          ctx.strokeText(options.text, canvas.width / 2, y);
-          ctx.fillText(options.text, canvas.width / 2, y);
+          ctx.globalAlpha = alpha;
+          ctx.strokeText(options.text, tx, ty);
+          ctx.fillText(options.text, tx, ty);
+          ctx.globalAlpha = 1;
           ctx.restore();
         }
 
