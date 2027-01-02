@@ -2,7 +2,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Upload, Download, Camera, Square, Scissors, Volume2, VolumeX, Stamp, Loader2, Type, Palette, Sparkles, Film, Music, Play, SkipForward, Crop, ZoomIn } from 'lucide-react';
 import Link from 'next/link';
-import { editVideoCanvas, CanvasEditOptions, AspectRatio, TextAnimation } from '@/lib/canvasEditor';
+import { editVideoCanvas, CanvasEditOptions, AspectRatio, TextAnimation, BuiltInMusic } from '@/lib/canvasEditor';
 
 const FILTERS = [
   { id: 'none', label: 'Original' },
@@ -38,6 +38,20 @@ const ANIMATIONS: { id: TextAnimation; label: string }[] = [
   { id: 'slide', label: 'Slide' },
   { id: 'zoom', label: 'Zoom' },
   { id: 'bounce', label: 'Bounce' },
+  { id: 'rotate', label: 'Rotate' },
+  { id: 'flip', label: 'Flip' },
+  { id: 'glitch', label: 'Glitch' },
+  { id: 'typewriter', label: 'Type' },
+  { id: 'neon', label: 'Neon' },
+];
+
+const BUILTIN_MUSIC: { id: BuiltInMusic; label: string }[] = [
+  { id: 'none', label: 'Bila' },
+  { id: 'upbeat', label: 'Upbeat' },
+  { id: 'chill', label: 'Chill' },
+  { id: 'dramatic', label: 'Dramatic' },
+  { id: 'news', label: 'News' },
+  { id: 'comedy', label: 'Comedy' },
 ];
 
 export default function StudioPage() {
@@ -54,7 +68,6 @@ export default function StudioPage() {
   const [cutStart, setCutStart] = useState<number | undefined>(undefined);
   const [cutEnd, setCutEnd] = useState<number | undefined>(undefined);
   const [speed, setSpeed] = useState(1);
-  const [audioSpeed, setAudioSpeed] = useState(1);
   const [mute, setMute] = useState(false);
   const [watermark, setWatermark] = useState(true);
   const [filter, setFilter] = useState<CanvasEditOptions['filter']>('none');
@@ -68,11 +81,13 @@ export default function StudioPage() {
   const [outro, setOutro] = useState(false);
   const [template, setTemplate] = useState<CanvasEditOptions['template']>('none');
   const [bgMusic, setBgMusic] = useState<File | null>(null);
+  const [builtInMusic, setBuiltInMusic] = useState<BuiltInMusic>('none');
   const [showTextPanel, setShowTextPanel] = useState(false);
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const [showTemplatePanel, setShowTemplatePanel] = useState(false);
   const [showRatioPanel, setShowRatioPanel] = useState(false);
   const [showCutPanel, setShowCutPanel] = useState(false);
+  const [showMusicPanel, setShowMusicPanel] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -128,9 +143,9 @@ export default function StudioPage() {
       const opts: CanvasEditOptions = {
         startTime: startTime > 0 ? startTime : undefined,
         endTime: endTime > 0 && endTime < duration ? endTime : undefined,
-        cutStart, cutEnd, speed, audioSpeed, mute, watermark, filter,
+        cutStart, cutEnd, speed, mute, watermark, filter,
         text, textColor, textSize, textAnimation,
-        aspectRatio, zoom, intro, outro, template, bgMusic,
+        aspectRatio, zoom, intro, outro, template, bgMusic, builtInMusic,
       };
       const blob = await editVideoCanvas(videoFile, opts, (p) => setProgress(p));
       const file = new File([blob], 'edited.webm', { type: 'video/webm' });
@@ -243,6 +258,9 @@ export default function StudioPage() {
             <button onClick={() => setShowTemplatePanel(!showTemplatePanel)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showTemplatePanel ? 'bg-indigo-500' : 'glass'}`}>
               <Film className="w-4 h-4" /> Template
             </button>
+            <button onClick={() => setShowMusicPanel(!showMusicPanel)} className={`px-3 py-2 rounded-xl text-sm flex items-center gap-1 ${showMusicPanel ? 'bg-indigo-500' : 'glass'}`}>
+              <Music className="w-4 h-4" /> Muziki
+            </button>
           </div>
 
           {showFilterPanel && (
@@ -317,6 +335,25 @@ export default function StudioPage() {
             </div>
           )}
 
+          {showMusicPanel && (
+            <div className="space-y-2">
+              <p className="text-xs text-gray-400">Muziki wa Ndani (bila kupakua):</p>
+              <div className="grid grid-cols-3 gap-2">
+                {BUILTIN_MUSIC.map((m) => (
+                  <button key={m.id} onClick={() => setBuiltInMusic(m.id)}
+                    className={`px-3 py-2 rounded-xl text-xs ${builtInMusic === m.id ? 'bg-indigo-500' : 'glass'}`}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer glass rounded-xl px-3 py-2 text-sm">
+                <Music className="w-4 h-4" />
+                <span className="flex-1">{bgMusic ? bgMusic.name : 'Au pakia faili la mp3'}</span>
+                <input type="file" accept="audio/*" onChange={(e) => setBgMusic(e.target.files?.[0] || null)} className="hidden" />
+              </label>
+            </div>
+          )}
+
           <div className="flex items-center gap-2 glass rounded-xl px-3 py-2">
             <ZoomIn className="w-4 h-4" />
             <span className="text-xs">Zoom: {zoom.toFixed(1)}x</span>
@@ -324,12 +361,6 @@ export default function StudioPage() {
               onChange={(e) => setZoom(Number(e.target.value))}
               className="flex-1 accent-indigo-500" />
           </div>
-
-          <label className="flex items-center gap-2 cursor-pointer glass rounded-xl px-3 py-2 text-sm">
-            <Music className="w-4 h-4" />
-            <span className="flex-1">{bgMusic ? bgMusic.name : 'Ongeza Muziki wa Nyuma (mp3)'}</span>
-            <input type="file" accept="audio/*" onChange={(e) => setBgMusic(e.target.files?.[0] || null)} className="hidden" />
-          </label>
 
           <div className="flex gap-2 pt-2">
             <button onClick={applyEdit} className="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-sm font-medium flex items-center gap-2">

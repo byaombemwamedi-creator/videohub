@@ -1,11 +1,15 @@
 export type AspectRatio = '16:9' | '9:16' | '1:1' | '4:5' | '4:3';
 
-export type TextAnimation = 'none' | 'fade' | 'slide' | 'zoom' | 'bounce';
+export type TextAnimation =
+  | 'none' | 'fade' | 'slide' | 'zoom' | 'bounce'
+  | 'rotate' | 'flip' | 'glitch' | 'typewriter' | 'neon';
+
+export type BuiltInMusic = 'none' | 'upbeat' | 'chill' | 'dramatic' | 'news' | 'comedy';
 
 export type CanvasEditOptions = {
   startTime?: number;
   endTime?: number;
-  cutStart?: number;   // sehemu ya kati ya kukata (hiari)
+  cutStart?: number;
   cutEnd?: number;
   speed?: number;
   audioSpeed?: number;
@@ -21,8 +25,9 @@ export type CanvasEditOptions = {
   outro?: boolean;
   template?: 'none' | 'habari' | 'muziki' | 'elimu' | 'vichekesho' | 'michezo' | 'teknolojia';
   bgMusic?: File | null;
+  builtInMusic?: BuiltInMusic;
   bgColor?: string;
-  zoom?: number; // 1 = normal, 1.5 = kukuza
+  zoom?: number;
 };
 
 const CSS_FILTERS: Record<string, string> = {
@@ -45,7 +50,17 @@ const TEMPLATES: Record<string, { color: string; accent: string; label: string }
   teknolojia: { color: '#0a0a2e', accent: '#8b5cf6', label: 'TEKNOLOJIA' },
 };
 
-function getDimensions(videoW: number, videoH: number, ratio: AspectRatio): { w: number; h: number } {
+// Sauti za ndani (zilizojengwa kwa Web Audio API)
+const MUSIC_NOTES: Record<BuiltInMusic, { freq: number[]; tempo: number }> = {
+  none: { freq: [], tempo: 0 },
+  upbeat: { freq: [261.63, 329.63, 392.0, 523.25], tempo: 0.15 },
+  chill: { freq: [220.0, 277.18, 329.63, 440.0], tempo: 0.3 },
+  dramatic: { freq: [130.81, 155.56, 196.0, 261.63], tempo: 0.25 },
+  news: { freq: [293.66, 369.99, 440.0, 587.33], tempo: 0.2 },
+  comedy: { freq: [392.0, 493.88, 587.33, 783.99], tempo: 0.12 },
+};
+
+function getDimensions(videoW: number, videoH: number, ratio: AspectRatio) {
   const short = Math.min(videoW, videoH);
   switch (ratio) {
     case '9:16': return { w: Math.round(short * 0.5625), h: short };
@@ -57,6 +72,36 @@ function getDimensions(videoW: number, videoH: number, ratio: AspectRatio): { w:
   }
 }
 
+function playBuiltInMusic(ctx: AudioContext, dest: MediaStreamAudioDestinationNode, music: BuiltInMusic, duration: number) {
+  if (music === 'none') return;
+  const { freq, tempo } = MUSIC_NOTES[music];
+  if (!freq.length) return;
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.connect(gain);
+  gain.connect(dest);
+
+  let start = ctx.currentTime;
+  const total = ctx.currentTime + duration;
+
+  gain.gain.setValueAtTime(0.05, ctx.currentTime);
+
+  const scheduleNote = (i: number) => {
+    if (start >= total) {
+      osc.stop();
+      return;
+    }
+    osc.frequency.setValueAtTime(freq[i % freq.length], start);
+    start += tempo;
+    setTimeout(() => scheduleNote(i + 1), tempo * 1000);
+  };
+
+  osc.start();
+  scheduleNote(0);
+}
+
 export async function editVideoCanvas(
   inputFile: File,
   options: CanvasEditOptions,
@@ -65,9 +110,10 @@ export async function editVideoCanvas(
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
     video.src = URL.createObjectURL(inputFile);
-    video.muted = true;
     video.playsInline = true;
     video.crossOrigin = 'anonymous';
+    video.volume = 1;
+    video.muted = true; // muted kwenye element ili kuzuia sauti mara mbili; sauti inaenda kwa AudioContext
 
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d')!;
@@ -93,24 +139,34 @@ export async function editVideoCanvas(
 
       const stream = canvas.captureStream(30);
 
+      // AUDIO: unganisha sauti ya video na muziki
       if (!options.mute) {
         try {
           audioCtx = new AudioContext();
           const source = audioCtx.createMediaElementSource(video);
           const dest = audioCtx.createMediaStreamDestination();
           source.connect(dest);
+          source.connect(audioCtx.destination); // sauti isikike wakati wa kuhariri (live)
           dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
-        } catch {}
-      }
 
-      let bgAudio: HTMLAudioElement | null = null;
-      if (options.bgMusic && audioCtx) {
-        bgAudio = new Audio(URL.createObjectURL(options.bgMusic));
-        bgAudio.loop = true;
-        const bgSource = audioCtx.createMediaElementSource(bgAudio);
-        const bgDest = audioCtx.createMediaStreamDestination();
-        bgSource.connect(bgDest);
-        bgDest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+          // Muziki wa nyuma (faili)
+          if (options.bgMusic) {
+            const bgAudio = new Audio(URL.createObjectURL(options.bgMusic));
+            bgAudio.loop = true;
+            const bgSource = audioCtx.createMediaElementSource(bgAudio);
+            bgSource.connect(dest);
+            bgSource.connect(audioCtx.destination);
+            bgAudio.play().catch(() => {});
+          }
+
+          // Muziki wa ndani (built-in)
+          if (options.builtInMusic && options.builtInMusic !== 'none') {
+            const dur = ((end - start) + (introDuration + outroDuration) / 1000);
+            playBuiltInMusic(audioCtx, dest, options.builtInMusic, dur);
+          }
+        } catch (e) {
+          console.warn('Audio setup failed:', e);
+        }
       }
 
       const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
@@ -130,10 +186,8 @@ export async function editVideoCanvas(
       const startTime = Date.now();
 
       const drawCover = () => {
-        // Jaza nyuma kwa rangi
         ctx.fillStyle = options.bgColor || template.color;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        // Chora video katikati na kuiweka ndani (cover)
         const zoom = options.zoom || 1;
         const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight) * zoom;
         const dw = video.videoWidth * scale;
@@ -173,7 +227,6 @@ export async function editVideoCanvas(
       video.currentTime = start;
       await new Promise((r) => (video.onseeked = r));
       video.playbackRate = options.speed ?? 1;
-      if (bgAudio) bgAudio.play().catch(() => {});
 
       const textStart = Date.now();
       const textAnimDuration = 1000;
@@ -207,7 +260,6 @@ export async function editVideoCanvas(
           return;
         }
 
-        // Ruka sehemu iliyokatwa
         if (cutS !== undefined && cutE !== undefined && video.currentTime >= cutS && video.currentTime < cutE) {
           video.currentTime = cutE;
           requestAnimationFrame(drawFrame);
@@ -241,20 +293,49 @@ export async function editVideoCanvas(
           let ty = canvas.height - 50;
           let alpha = 1;
           let scale = 1;
+          let rotate = 0;
+          let flip = false;
+          let glitch = false;
+          let visibleChars = options.text.length;
 
           if (anim === 'fade') alpha = tp;
           else if (anim === 'slide') ty = canvas.height - 50 + (1 - tp) * 200;
           else if (anim === 'zoom') scale = 0.5 + tp * 0.5;
           else if (anim === 'bounce') ty = canvas.height - 50 - Math.abs(Math.sin(tp * Math.PI)) * 40;
+          else if (anim === 'rotate') rotate = (1 - tp) * Math.PI * 2;
+          else if (anim === 'flip') flip = tp < 0.5;
+          else if (anim === 'glitch') {
+            glitch = true;
+            tx += (Math.random() - 0.5) * 6;
+          }
+          else if (anim === 'typewriter') visibleChars = Math.floor(tp * options.text.length);
+          else if (anim === 'neon') {
+            ctx.shadowColor = options.textColor ?? 'white';
+            ctx.shadowBlur = 20 + Math.sin(tp * 10) * 10;
+          }
 
+          const displayText = anim === 'typewriter' ? options.text.slice(0, visibleChars) : options.text;
+
+          ctx.translate(tx, ty);
+          ctx.rotate(rotate);
+          if (flip) ctx.scale(-1, 1);
           ctx.font = `bold ${(options.textSize ?? 48) * scale}px sans-serif`;
           ctx.fillStyle = options.textColor ?? 'white';
           ctx.textAlign = 'center';
           ctx.strokeStyle = 'rgba(0,0,0,0.7)';
           ctx.lineWidth = 6;
           ctx.globalAlpha = alpha;
-          ctx.strokeText(options.text, tx, ty);
-          ctx.fillText(options.text, tx, ty);
+          ctx.strokeText(displayText, 0, 0);
+          ctx.fillText(displayText, 0, 0);
+
+          if (glitch) {
+            ctx.globalAlpha = 0.6;
+            ctx.fillStyle = '#ff00ff';
+            ctx.fillText(displayText, 3, 2);
+            ctx.fillStyle = '#00ffff';
+            ctx.fillText(displayText, -3, -2);
+          }
+
           ctx.globalAlpha = 1;
           ctx.restore();
         }

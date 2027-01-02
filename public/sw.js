@@ -1,4 +1,4 @@
-const CACHE = 'videohub-v2';
+const CACHE = 'videohub-v3';
 const CORE = ['/', '/manifest.json', '/logo.svg'];
 
 self.addEventListener('install', (event) => {
